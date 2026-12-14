@@ -127,13 +127,19 @@ apt_in() {
 
 apt_update() { run_logged "apt update" sudo apt-get update; }
 
-# pipx installs system-wide: shared venvs in /opt/pipx, commands on /usr/local/bin
-# system-wide via pipx --global: venvs in /opt/pipx, commands in /usr/local/bin.
-# pipx creates /opt/pipx mode 0700 (root-only), which makes the /usr/local/bin
-# symlinks unresolvable for the normal user; open traversal/read after each install.
+# System-wide pipx via `--global`: shared venvs in /var/lib/pipx, command symlinks
+# in /usr/local/bin. The home is on /var/lib (root-owned), NOT /opt: /opt is
+# chowned to the normal user, and pipx run as root refuses a shared home whose path
+# a non-root account can alter. pipx may create the home mode 0700, so open
+# traversal/read after each install to keep the /usr/local/bin symlinks usable.
+PIPX_ENV=(env PIPX_GLOBAL_HOME=/var/lib/pipx PIPX_GLOBAL_BIN_DIR=/usr/local/bin)
 pipx_in() {
-  run_logged "pipx: $1" sudo pipx install --global "$@"
-  sudo chmod -R a+rX /opt/pipx 2>/dev/null || true
+  run_logged "pipx: $1" sudo "${PIPX_ENV[@]}" pipx install --global "$@"
+  sudo chmod -R a+rX /var/lib/pipx 2>/dev/null || true
+}
+pipx_inject() {   # pipx_inject <venv> <pkg...>
+  run_logged "pipx inject: $1" sudo "${PIPX_ENV[@]}" pipx inject --global "$@"
+  sudo chmod -R a+rX /var/lib/pipx 2>/dev/null || true
 }
 
 # pipenv install wrapped in run_logged so a failed dependency build reports [-]
@@ -264,8 +270,13 @@ apt_in ruby-dev ruby-bundler          # beef & wpscan
 apt_in chrome-gnome-shell             # firefox gnome extensions prereq
 
 section "pipx"
-apt_in pipx python3-venv
-sudo mkdir -p /opt/pipx
+# Ubuntu's apt pipx (24.04 ships 1.4.x) is too old for `--global`, so install the
+# latest pipx from PyPI. The shared home lives at /var/lib/pipx (root-owned), not
+# under /opt (which is chowned to the user): pipx run as root refuses a home whose
+# path a non-root account can alter. Create it root-owned 0755.
+apt_in python3-venv
+run_logged "pip: pipx (latest from PyPI)" sudo python3 -m pip install --break-system-packages --upgrade pipx
+sudo install -d -o root -g root -m 755 /var/lib/pipx
 
 section "pipenv (for pipenv-based tools)"
 pipx_in pipenv
@@ -296,12 +307,12 @@ pipx_in deathstar-empire
 pipx_in mitm6 # https://github.com/fox-it/mitm6/
 pipx_in impacket # https://github.com/SecureAuthCorp/impacket - https://www.secureauth.com/labs/open-source-tools/impacket
 pipx_in activereign # https://github.com/m8r0wn/activereign
-sudo pipx inject --global activereign impacket
+pipx_inject activereign impacket
 pipx_in adidnsdump # https://github.com/dirkjanm/adidnsdump
 pipx_in aclpwn # https://github.com/fox-it/aclpwn.py
-sudo pipx inject --global aclpwn neo4j-driver
+pipx_inject aclpwn neo4j-driver
 pipx_in roadrecon # https://github.com/dirkjanm/roadtools
-sudo pipx inject --global roadrecon neo4j-driver
+pipx_inject roadrecon neo4j-driver
 pipx_in credslayer # https://github.com/ShellCode33/credslayer
 pipx_in git+https://github.com/m8sec/pymeta # https://github.com/m8sec/pymeta/
 pipx_in updog # https://github.com/sc0tfree/updog
@@ -779,7 +790,7 @@ check_app 'searchsploit' '/opt/exploitdb/searchsploit'
 
 section "Installing routersploit"
 pipx_in git+https://github.com/threat9/routersploit
-sudo pipx inject --global routersploit 'setuptools<81' telnetlib3   # pkg_resources (setuptools<81) + telnetlib3 (telnetlib removed from stdlib in py3.13)
+pipx_inject routersploit 'setuptools<81' telnetlib3   # pkg_resources (setuptools<81) + telnetlib3 (telnetlib removed from stdlib in py3.13)
 sudo ln -sf /usr/local/bin/rsf.py /usr/local/bin/rsf   # pipx exposes it as rsf.py; provide the expected 'rsf'
 check_app 'routersploit' 'rsf'
 
