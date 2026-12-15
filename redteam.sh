@@ -1027,7 +1027,7 @@ sudo bash -c 'echo -e "#!/bin/bash\n(cd /opt/pwndb && if [ \$(checksudo) = 0 ]; 
 sudo chmod +x /usr/local/bin/pwndb
 
 section "Installing theHarvester"
-pipx_in git+https://github.com/laramies/theHarvester
+pipx_in --python 3.14 --fetch-python=missing git+https://github.com/laramies/theHarvester   # main needs py>=3.14; pin 3.14 (cp314 wheels) and fetch it on 24.04 (py3.12)
 check_app 'theHarvester' 'theHarvester'
 
 section "Installing Photon"
@@ -1445,13 +1445,14 @@ command -v bruteforce-salted-openssl >/dev/null && { cd / && sudo rm -rf /opt/br
 
 section "Installing patator"
 sudo apt-get install -y libcurl4-openssl-dev python3-dev libssl-dev # pycurl
+sudo apt-get install -y clang # on 24.04 patator builds against a fetched standalone py3.14, whose C-ext builds (pycurl, mysqlclient) use clang
 sudo apt-get install -y ldap-utils # ldapsearch
 sudo apt-get install -y default-libmysqlclient-dev pkg-config # mysqlclient
 sudo apt-get install -y ike-scan unzip default-jdk
 sudo apt-get install -y libsqlite3-dev libsqlcipher-dev # pysqlcipher
 clone 'https://github.com/lanjelot/patator' /opt/patator
 sed -i "/cx_Oracle/d" /opt/patator/pyproject.toml   # unused dep (no oracle refs in patator.py), won't build on py3.14
-pipx_in /opt/patator
+pipx_in --python 3.14 --fetch-python=missing /opt/patator   # patator needs py>=3.13; pin 3.14 and fetch it on 24.04 (py3.12)
 check_app 'patator' 'patator'
 
 sudo ln -sf /usr/local/bin/patator /usr/bin/ftp_login
